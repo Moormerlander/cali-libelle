@@ -30,7 +30,9 @@ auf dem Stellplatz, ob die Keile unters linke oder rechte Rad müssen.
 | Taster (Schließer) | für die Kalibrierung |
 | Stromversorgung | 5 V über USB-C, im Wohnmobil z. B. per 12 V → USB-Adapter |
 
-Verdrahtung: siehe [docs/verdrahtung.md](docs/verdrahtung.md)
+![Verdrahtung](docs/bilder/verdrahtung.svg)
+
+Details: siehe [docs/verdrahtung.md](docs/verdrahtung.md)
 
 ## 🚀 Installation
 
@@ -105,6 +107,7 @@ Beide Libellen zeigen einen Bereich von ±15°; die Markierungen in der Mitte ge
 ├── cali-libelle.yaml        # ESPHome-Konfiguration
 ├── secrets.yaml.example     # Vorlage für Zugangsdaten
 ├── docs/
+│   ├── bilder/              # Verdrahtungsplan (SVG/PNG)
 │   ├── verdrahtung.md       # Pinbelegung & Anschluss
 │   └── home-assistant.md    # Dashboard- & Automations-Beispiele
 ├── .github/workflows/       # CI: prüft & kompiliert die Konfiguration

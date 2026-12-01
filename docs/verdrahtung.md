@@ -2,6 +2,8 @@
 
 Alle Module laufen mit **3,3 V** vom ESP32-C3. MPU6050 und OLED teilen sich den I²C-Bus.
 
+![Verdrahtung](bilder/verdrahtung.svg)
+
 ## Pinbelegung
 
 | ESP32-C3 | MPU6050 (GY-521) | OLED SH1106 | Taster |
