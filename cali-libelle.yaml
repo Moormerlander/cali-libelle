@@ -1,0 +1,849 @@
+esphome:
+  name: cali-libelle
+  friendly_name: Digitale Libelle
+  comment: "Elektronische Libelle mit MPU6050 und SH1106"
+
+  on_boot:
+    priority: 600
+    then:
+      - lambda: |-
+          id(boot_time) = millis();
+
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+
+# ============================================================
+# LOGGER / HOME ASSISTANT / OTA
+# ============================================================
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+
+# ============================================================
+# WLAN
+# ============================================================
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  ap:
+    ssid: "CaLi-Setup"
+    password: !secret ap_password
+
+captive_portal:
+
+
+# ============================================================
+# WEBINTERFACE
+# ============================================================
+
+web_server:
+  port: 80
+
+
+# ============================================================
+# I2C
+# ============================================================
+
+i2c:
+  sda: GPIO4
+  scl: GPIO5
+  scan: true
+  frequency: 400kHz
+
+
+# ============================================================
+# GLOBALE VARIABLEN
+# ============================================================
+
+globals:
+
+  # Kalibrier-Offset für logische X-Achse
+  # X = Horizontal
+  - id: offset_x
+    type: float
+    restore_value: yes
+    initial_value: "0.0"
+
+  # Kalibrier-Offset für logische Y-Achse
+  # Y = Vertikal
+  - id: offset_y
+    type: float
+    restore_value: yes
+    initial_value: "0.0"
+
+  # Zeitpunkt des Einschaltens
+  - id: boot_time
+    type: unsigned long
+    restore_value: no
+    initial_value: "0"
+
+  # Zeitpunkt der letzten Kalibrierung
+  - id: calibration_time
+    type: unsigned long
+    restore_value: no
+    initial_value: "0"
+
+
+# ============================================================
+# MPU6050
+# ============================================================
+
+sensor:
+
+  - platform: mpu6050
+    id: mpu6050_sensor
+    address: 0x68
+    update_interval: 50ms
+
+    accel_x:
+      id: accel_x
+      internal: true
+
+    accel_y:
+      id: accel_y
+      internal: true
+
+    accel_z:
+      id: accel_z
+      internal: true
+
+
+# ============================================================
+# HORIZONTALER WINKEL
+#
+# Logische X-Achse
+# Bei QUEREINBAU:
+# MPU-Y = Horizontal
+# ============================================================
+
+  - platform: template
+    id: angle_x
+    name: "Horizontal"
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 50ms
+
+    lambda: |-
+
+      // ------------------------------------------------------
+      // SIMULATION
+      // ------------------------------------------------------
+
+      if (id(simulation_mode).state) {
+        return id(simulation_horizontal).state;
+      }
+
+
+      // ------------------------------------------------------
+      // ECHTER MPU6050
+      // ------------------------------------------------------
+
+      if (!id(accel_y).has_state() ||
+          !id(accel_z).has_state()) {
+        return NAN;
+      }
+
+      float ay = id(accel_y).state;
+      float az = id(accel_z).state;
+
+      float angle =
+        atan2(ay, az) *
+        180.0f / M_PI
+        - id(offset_x);
+
+      return angle;
+
+
+# ============================================================
+# VERTIKALER WINKEL
+#
+# Logische Y-Achse
+# Bei QUEREINBAU:
+# MPU-X = Vertikal
+# ============================================================
+
+  - platform: template
+    id: angle_y
+    name: "Vertikal"
+    unit_of_measurement: "°"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 50ms
+
+    lambda: |-
+
+      // ------------------------------------------------------
+      // SIMULATION
+      // ------------------------------------------------------
+
+      if (id(simulation_mode).state) {
+        return id(simulation_vertikal).state;
+      }
+
+
+      // ------------------------------------------------------
+      // ECHTER MPU6050
+      // ------------------------------------------------------
+
+      if (!id(accel_x).has_state() ||
+          !id(accel_z).has_state()) {
+        return NAN;
+      }
+
+      float ax = id(accel_x).state;
+      float az = id(accel_z).state;
+
+      float angle =
+        atan2(-ax, az) *
+        180.0f / M_PI
+        - id(offset_y);
+
+      return angle;
+
+
+# ============================================================
+# OLED SCHRIFTEN
+# ============================================================
+
+font:
+
+  - file: "gfonts://Roboto"
+    id: font_small
+    size: 10
+
+  - file: "gfonts://Roboto"
+    id: font_medium
+    size: 14
+
+  - file: "gfonts://Roboto"
+    id: font_large
+    size: 24
+
+  - file: "gfonts://Roboto"
+    id: font_ok
+    size: 30
+
+
+# ============================================================
+# OLED SH1106
+# 128 x 64
+# Adresse 0x3C
+# ============================================================
+
+display:
+
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SH1106 128x64"
+    address: 0x3C
+    rotation: 0
+    update_interval: 50ms
+
+    lambda: |-
+
+      // ------------------------------------------------------
+      // OLED-Hintergrund
+      // ------------------------------------------------------
+
+      bool inverted = id(oled_invert).state;
+
+      if (inverted) {
+        it.fill(Color::WHITE);
+      } else {
+        it.fill(Color::BLACK);
+      }
+
+      Color fg;
+
+      if (inverted) {
+        fg = Color::BLACK;
+      } else {
+        fg = Color::WHITE;
+      }
+
+
+      // ------------------------------------------------------
+      // WILLKOMMEN
+      // ------------------------------------------------------
+
+      if (millis() - id(boot_time) < 3000) {
+
+        it.printf(
+          64,
+          5,
+          id(font_medium),
+          fg,
+          TextAlign::TOP_CENTER,
+          "Willkommen"
+        );
+
+        it.printf(
+          64,
+          24,
+          id(font_medium),
+          fg,
+          TextAlign::TOP_CENTER,
+          "zu"
+        );
+
+        it.printf(
+          64,
+          44,
+          id(font_small),
+          fg,
+          TextAlign::TOP_CENTER,
+          "CaLi V3.0 HA"
+        );
+
+        return;
+      }
+
+
+      // ------------------------------------------------------
+      // KALIBRIERT
+      // ------------------------------------------------------
+
+      if (millis() - id(calibration_time) < 3000 &&
+          id(calibration_time) != 0) {
+
+        it.printf(
+          64,
+          32,
+          id(font_medium),
+          fg,
+          TextAlign::CENTER,
+          "KALIBRIERT"
+        );
+
+        return;
+      }
+
+
+      // ------------------------------------------------------
+      // WINKEL AUSLESEN
+      //
+      // angle_x = Horizontal
+      // angle_y = Vertikal
+      // ------------------------------------------------------
+
+      if (!id(angle_x).has_state() ||
+          !id(angle_y).has_state()) {
+
+        it.printf(
+          64,
+          32,
+          id(font_medium),
+          fg,
+          TextAlign::CENTER,
+          "MPU6050..."
+        );
+
+        return;
+      }
+
+      float ax = id(angle_x).state;
+      float ay = id(angle_y).state;
+
+
+      // ------------------------------------------------------
+      // Winkel auf +/-15 Grad begrenzen
+      // ------------------------------------------------------
+
+      if (ax > 15.0f) ax = 15.0f;
+      if (ax < -15.0f) ax = -15.0f;
+
+      if (ay > 15.0f) ay = 15.0f;
+      if (ay < -15.0f) ay = -15.0f;
+
+
+      // ======================================================
+      // VERTIKALE LIBELLE
+      // ======================================================
+
+      const int lib_y_x = 10;
+      const int lib_y_y = 0;
+      const int lib_y_w = 14;
+      const int lib_y_h = 64;
+
+      const int center_x =
+        lib_y_x + lib_y_w / 2;
+
+      int bubble_y =
+        lib_y_y +
+        (int)(((ay + 15.0f) / 30.0f) *
+        lib_y_h);
+
+      if (bubble_y < 6) bubble_y = 6;
+      if (bubble_y > 58) bubble_y = 58;
+
+
+      // Rahmen
+      it.rectangle(
+        lib_y_x,
+        lib_y_y,
+        lib_y_w,
+        lib_y_h,
+        fg
+      );
+
+
+      // Markierungen
+      int mark_y1 =
+        lib_y_y + lib_y_h / 2 - 8;
+
+      int mark_y2 =
+        lib_y_y + lib_y_h / 2 + 8;
+
+      it.line(
+        lib_y_x + 1,
+        mark_y1,
+        lib_y_x + lib_y_w - 2,
+        mark_y1,
+        fg
+      );
+
+      it.line(
+        lib_y_x + 1,
+        mark_y2,
+        lib_y_x + lib_y_w - 2,
+        mark_y2,
+        fg
+      );
+
+
+      // Blase
+      it.circle(
+        center_x,
+        bubble_y,
+        6,
+        fg
+      );
+
+      it.filled_circle(
+        center_x,
+        bubble_y,
+        4,
+        fg
+      );
+
+
+      // ======================================================
+      // HORIZONTALE LIBELLE
+      // ======================================================
+
+      const int lib_x_x = 30;
+      const int lib_x_y = 50;
+      const int lib_x_w = 90;
+      const int lib_x_h = 14;
+
+      const int center_y =
+        lib_x_y + lib_x_h / 2;
+
+      int bubble_x =
+        lib_x_x +
+        (int)(((ax + 15.0f) / 30.0f) *
+        lib_x_w);
+
+      if (bubble_x < 36) bubble_x = 36;
+      if (bubble_x > 114) bubble_x = 114;
+
+
+      // Rahmen
+      it.rectangle(
+        lib_x_x,
+        lib_x_y,
+        lib_x_w,
+        lib_x_h,
+        fg
+      );
+
+
+      // Markierungen
+      int mark_x1 =
+        lib_x_x + lib_x_w / 2 - 8;
+
+      int mark_x2 =
+        lib_x_x + lib_x_w / 2 + 8;
+
+      it.line(
+        mark_x1,
+        lib_x_y + 1,
+        mark_x1,
+        lib_x_y + lib_x_h - 2,
+        fg
+      );
+
+      it.line(
+        mark_x2,
+        lib_x_y + 1,
+        mark_x2,
+        lib_x_y + lib_x_h - 2,
+        fg
+      );
+
+
+      // Blase
+      it.circle(
+        bubble_x,
+        center_y,
+        6,
+        fg
+      );
+
+      it.filled_circle(
+        bubble_x,
+        center_y,
+        4,
+        fg
+      );
+
+
+      // ======================================================
+      // OK ODER WINKELWERTE
+      // ======================================================
+
+      if (fabsf(ax) < 0.8f &&
+          fabsf(ay) < 0.8f) {
+
+        // leichtes Pulsieren
+        int pulse =
+          (millis() / 250) % 3;
+
+        it.printf(
+          76,
+          17 + pulse,
+          id(font_ok),
+          fg,
+          TextAlign::CENTER,
+          "OK"
+        );
+
+      } else {
+
+        it.printf(
+          78,
+          7,
+          id(font_medium),
+          fg,
+          TextAlign::TOP_CENTER,
+          "X:%+.1f",
+          ax
+        );
+
+        it.printf(
+          78,
+          27,
+          id(font_medium),
+          fg,
+          TextAlign::TOP_CENTER,
+          "Y:%+.1f",
+          ay
+        );
+      }
+
+
+# ============================================================
+# OLED INVERTIEREN
+# ============================================================
+
+switch:
+
+  - platform: template
+    id: oled_invert
+    name: "OLED invertiert"
+    icon: "mdi:theme-light-dark"
+    restore_mode: RESTORE_DEFAULT_OFF
+    optimistic: true
+
+    turn_on_action:
+      - component.update: oled
+
+    turn_off_action:
+      - component.update: oled
+
+
+  # ==========================================================
+  # SIMULATION EIN/AUS
+  # ==========================================================
+
+  - platform: template
+    id: simulation_mode
+    name: "CaLi Simulation"
+    icon: "mdi:test-tube"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+    turn_on_action:
+      - component.update: angle_x
+      - component.update: angle_y
+      - component.update: oled
+
+    turn_off_action:
+      - component.update: angle_x
+      - component.update: angle_y
+      - component.update: oled
+
+
+# ============================================================
+# SIMULATIONSWERTE
+# ============================================================
+
+number:
+
+  - platform: template
+    id: simulation_horizontal
+    name: "Simulation Horizontal"
+    icon: "mdi:axis-x-rotate-clockwise"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    initial_value: 0
+    optimistic: true
+    restore_value: false
+    unit_of_measurement: "°"
+    mode: slider
+
+    set_action:
+      - component.update: angle_x
+      - component.update: oled
+
+
+  - platform: template
+    id: simulation_vertikal
+    name: "Simulation Vertikal"
+    icon: "mdi:axis-y-rotate-clockwise"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    initial_value: 0
+    optimistic: true
+    restore_value: false
+    unit_of_measurement: "°"
+    mode: slider
+
+    set_action:
+      - component.update: angle_y
+      - component.update: oled
+
+
+# ============================================================
+# KALIBRIERUNG
+# ============================================================
+
+button:
+
+  - platform: template
+    id: calibrate_button
+    name: "Kalibrieren"
+    icon: "mdi:axis-arrow"
+
+    on_press:
+      then:
+
+        - lambda: |-
+
+            // ------------------------------------------------
+            // Während der Simulation keine echte Kalibrierung
+            // durchführen.
+            // ------------------------------------------------
+
+            if (id(simulation_mode).state) {
+
+              ESP_LOGW(
+                "calibration",
+                "Kalibrierung während Simulation nicht möglich"
+              );
+
+              return;
+            }
+
+
+            if (!id(accel_x).has_state() ||
+                !id(accel_y).has_state() ||
+                !id(accel_z).has_state()) {
+
+              ESP_LOGW(
+                "calibration",
+                "MPU6050 noch nicht bereit"
+              );
+
+              return;
+            }
+
+
+            float ax = id(accel_x).state;
+            float ay = id(accel_y).state;
+            float az = id(accel_z).state;
+
+
+            // ------------------------------------------------
+            // QUEREINBAU
+            //
+            // Logisches X = Horizontal = MPU-Y
+            // Logisches Y = Vertikal   = MPU-X
+            // ------------------------------------------------
+
+            id(offset_x) =
+              atan2(ay, az) *
+              180.0f / M_PI;
+
+            id(offset_y) =
+              atan2(-ax, az) *
+              180.0f / M_PI;
+
+
+            // Zeitpunkt der erfolgreichen Kalibrierung
+            id(calibration_time) =
+              millis();
+
+
+            ESP_LOGI(
+              "calibration",
+              "Kalibriert: Horizontal=%.3f Vertikal=%.3f",
+              id(offset_x),
+              id(offset_y)
+            );
+
+
+        - component.update: angle_x
+        - component.update: angle_y
+        - component.update: oled
+
+
+# ============================================================
+# PHYSISCHER KALIBRIER- TASTER
+# GPIO 0
+# INPUT_PULLUP
+# FALLING
+# ============================================================
+
+binary_sensor:
+
+  - platform: gpio
+    id: calibration_button
+    name: "Kalibrier-Taster"
+    internal: true
+
+    pin:
+      number: GPIO0
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+    on_press:
+      then:
+        - button.press: calibrate_button
+
+
+# ============================================================
+# STATUS FÜR HOME ASSISTANT
+# ============================================================
+
+text_sensor:
+
+  - platform: template
+    id: cali_status
+    name: "CaLi Status"
+    icon: "mdi:spirit-level"
+    update_interval: 100ms
+
+    lambda: |-
+
+      // ------------------------------------------------------
+      // SIMULATION
+      // ------------------------------------------------------
+
+      if (id(simulation_mode).state) {
+
+        char buffer[40];
+
+        snprintf(
+          buffer,
+          sizeof(buffer),
+          "SIM X:%+.1f Y:%+.1f",
+          id(simulation_horizontal).state,
+          id(simulation_vertikal).state
+        );
+
+        return {buffer};
+      }
+
+
+      // ------------------------------------------------------
+      // KALIBRIERUNGSRÜCKMELDUNG
+      // 3 Sekunden nach erfolgreicher Kalibrierung
+      // ------------------------------------------------------
+
+      if (id(calibration_time) != 0 &&
+          millis() - id(calibration_time) < 3000) {
+
+        return {"KALIBRIERT"};
+      }
+
+
+      // ------------------------------------------------------
+      // MPU6050 NOCH NICHT BEREIT
+      // ------------------------------------------------------
+
+      if (!id(angle_x).has_state() ||
+          !id(angle_y).has_state()) {
+
+        return {"MPU6050 nicht bereit"};
+      }
+
+
+      // ------------------------------------------------------
+      // WINKEL AUSLESEN
+      //
+      // X = Horizontal
+      // Y = Vertikal
+      // ------------------------------------------------------
+
+      float ax = id(angle_x).state;
+      float ay = id(angle_y).state;
+
+
+      // ------------------------------------------------------
+      // PERFEKT AUSGERICHTET
+      // ------------------------------------------------------
+
+      if (fabsf(ax) < 0.8f &&
+          fabsf(ay) < 0.8f) {
+
+        return {"OK"};
+      }
+
+
+      // ------------------------------------------------------
+      // WINKELWERTE
+      // ------------------------------------------------------
+
+      char buffer[40];
+
+      snprintf(
+        buffer,
+        sizeof(buffer),
+        "X: %+.1f  Y: %+.1f",
+        ax,
+        ay
+      );
+
+      return {buffer};
