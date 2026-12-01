@@ -34,6 +34,13 @@ auf dem Stellplatz, ob die Keile unters linke oder rechte Rad müssen.
 
 Details: siehe [docs/verdrahtung.md](docs/verdrahtung.md)
 
+## 🖨️ Gehäuse
+
+Ein 3D-druckbares Gehäuse (Case, Backplate, Bottom) liegt im Ordner [`gehaeuse/`](gehaeuse/)
+– mit Maßen, Druckhinweisen und Montage.
+
+![Gehäuseteile](docs/bilder/gehaeuse.png)
+
 ## 🚀 Installation
 
 1. Repository klonen oder `cali-libelle.yaml` in dein ESPHome-Verzeichnis kopieren.
@@ -106,8 +113,9 @@ Beide Libellen zeigen einen Bereich von ±15°; die Markierungen in der Mitte ge
 .
 ├── cali-libelle.yaml        # ESPHome-Konfiguration
 ├── secrets.yaml.example     # Vorlage für Zugangsdaten
+├── gehaeuse/                # STL-Dateien fürs 3D-gedruckte Gehäuse
 ├── docs/
-│   ├── bilder/              # Verdrahtungsplan (SVG/PNG)
+│   ├── bilder/              # Verdrahtungsplan, Gehäuse-Vorschau
 │   ├── verdrahtung.md       # Pinbelegung & Anschluss
 │   └── home-assistant.md    # Dashboard- & Automations-Beispiele
 ├── .github/workflows/       # CI: prüft & kompiliert die Konfiguration

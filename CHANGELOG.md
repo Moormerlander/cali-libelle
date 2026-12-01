@@ -10,6 +10,7 @@
 - Schalter zum Invertieren des OLED-Displays
 - Begrüßungsbildschirm beim Start
 - Webinterface, OTA-Updates, Captive Portal
+- 3D-druckbares Gehäuse (STL) und Verdrahtungsplan
 
 ### Geändert
 - Achsen für den Quereinbau zugeordnet (Horizontal = MPU-Y, Vertikal = MPU-X)
